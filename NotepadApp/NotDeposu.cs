@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace NotepadApp
 {
-    // Not listesini tutar; dosyaya kaydetme ve dosyadan yükleme işlerini yapar
+    // Not listesini tutar; dosyaya kaydetme, dosyadan yükleme, arama ve dışa aktarma işlerini yapar
     public class NotDeposu
     {
         private readonly string dosyaYolu;
@@ -68,6 +68,34 @@ namespace NotepadApp
         public void Sil(Not not)
         {
             Notlar.Remove(not);
+        }
+
+        // Başlıkta veya içerikte arar (büyük/küçük harf duyarsız); en son düzenlenen en üstte
+        public List<Not> Ara(string metin)
+        {
+            IEnumerable<Not> sonuc = Notlar;
+
+            if (!string.IsNullOrWhiteSpace(metin))
+            {
+                string aranan = metin.Trim();
+                sonuc = Notlar.Where(n =>
+                    n.Baslik.Contains(aranan, StringComparison.CurrentCultureIgnoreCase) ||
+                    n.Icerik.Contains(aranan, StringComparison.CurrentCultureIgnoreCase));
+            }
+
+            return sonuc.OrderByDescending(n => n.DuzenlemeTarihi).ToList();
+        }
+
+        // Bir notu düz metin (.txt) dosyası olarak dışa aktarır
+        public static void TxtOlarakDisaAktar(Not not, string hedefYol)
+        {
+            using StreamWriter yazici = new StreamWriter(hedefYol, false, Encoding.UTF8);
+            yazici.WriteLine(not.Baslik);
+            yazici.WriteLine(new string('-', Math.Max(not.Baslik.Length, 10)));
+            yazici.WriteLine($"Oluşturma : {not.OlusturmaTarihi:dd.MM.yyyy HH:mm}");
+            yazici.WriteLine($"Düzenleme : {not.DuzenlemeTarihi:dd.MM.yyyy HH:mm}");
+            yazici.WriteLine();
+            yazici.WriteLine(not.Icerik);
         }
     }
 }

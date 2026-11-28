@@ -11,7 +11,9 @@ namespace NotepadApp
         private bool listeGuncelleniyor;   // liste yenilenirken seçim olayını yok saymak için
 
         // Arayüz kontrolleri
+        private readonly MenuStrip menu = new MenuStrip();
         private readonly SplitContainer bolme = new SplitContainer();
+        private readonly TextBox txtAra = new TextBox();
         private readonly ListBox lstNotlar = new ListBox();
         private readonly TextBox txtBaslik = new TextBox();
         private readonly TextBox txtIcerik = new TextBox();
@@ -19,6 +21,7 @@ namespace NotepadApp
         private readonly Button btnYeni = new Button();
         private readonly Button btnKaydet = new Button();
         private readonly Button btnSil = new Button();
+        private readonly Button btnDisaAktar = new Button();
         private readonly StatusStrip durumCubugu = new StatusStrip();
         private readonly ToolStripStatusLabel lblDurum = new ToolStripStatusLabel();
 
@@ -33,17 +36,55 @@ namespace NotepadApp
         private void ArayuzuOlustur()
         {
             Text = "Not Defteri - YMH219";
-            ClientSize = new Size(960, 600);
-            MinimumSize = new Size(700, 450);
+            ClientSize = new Size(1000, 620);
+            MinimumSize = new Size(750, 450);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F);
 
-            // Sol taraf: not listesi
+            // ----- Menü -----
+            ToolStripMenuItem dosyaMenu = new ToolStripMenuItem("Dosya");
+            ToolStripMenuItem miYeni = new ToolStripMenuItem("Yeni Not", null, BtnYeni_Click);
+            ToolStripMenuItem miKaydet = new ToolStripMenuItem("Kaydet", null, BtnKaydet_Click)
+            {
+                ShortcutKeys = Keys.Control | Keys.S
+            };
+            ToolStripMenuItem miDisaAktar = new ToolStripMenuItem("Seçili notu TXT olarak dışa aktar...", null, BtnDisaAktar_Click);
+            ToolStripMenuItem miYenidenYukle = new ToolStripMenuItem("Notları dosyadan yeniden yükle", null, MiYenidenYukle_Click);
+            ToolStripMenuItem miCikis = new ToolStripMenuItem("Çıkış", null, (s, e) => Close());
+            dosyaMenu.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                miYeni, miKaydet, miDisaAktar, new ToolStripSeparator(), miYenidenYukle, new ToolStripSeparator(), miCikis
+            });
+
+            ToolStripMenuItem yardimMenu = new ToolStripMenuItem("Yardım");
+            ToolStripMenuItem miDosyaYeri = new ToolStripMenuItem("Kayıt dosyasının yeri", null, MiDosyaYeri_Click);
+            yardimMenu.DropDownItems.Add(miDosyaYeri);
+
+            menu.Items.AddRange(new ToolStripItem[] { dosyaMenu, yardimMenu });
+            MainMenuStrip = menu;
+
+            // ----- Sol taraf: arama kutusu ve not listesi -----
+            txtAra.Dock = DockStyle.Fill;
+            txtAra.PlaceholderText = "Başlık veya içerikte ara...";
+            txtAra.TextChanged += TxtAra_TextChanged;
+
             lstNotlar.Dock = DockStyle.Fill;
             lstNotlar.IntegralHeight = false;
             lstNotlar.SelectedIndexChanged += LstNotlar_SelectedIndexChanged;
 
-            // Sağ taraf: başlık, içerik, tarih bilgisi ve butonlar
+            TableLayoutPanel sol = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                Padding = new Padding(8)
+            };
+            sol.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // arama kutusu
+            sol.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));     // liste
+            sol.Controls.Add(txtAra, 0, 0);
+            sol.Controls.Add(lstNotlar, 0, 1);
+
+            // ----- Sağ taraf: başlık, içerik, tarih bilgisi ve butonlar -----
             txtBaslik.Dock = DockStyle.Fill;
             txtBaslik.PlaceholderText = "Not başlığı";
 
@@ -69,8 +110,12 @@ namespace NotepadApp
             btnSil.AutoSize = true;
             btnSil.Click += BtnSil_Click;
 
+            btnDisaAktar.Text = "TXT Dışa Aktar";
+            btnDisaAktar.AutoSize = true;
+            btnDisaAktar.Click += BtnDisaAktar_Click;
+
             FlowLayoutPanel butonlar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            butonlar.Controls.AddRange(new Control[] { btnYeni, btnKaydet, btnSil });
+            butonlar.Controls.AddRange(new Control[] { btnYeni, btnKaydet, btnSil, btnDisaAktar });
 
             TableLayoutPanel sag = new TableLayoutPanel
             {
@@ -94,37 +139,37 @@ namespace NotepadApp
             sag.Controls.Add(butonlar, 0, 5);
 
             bolme.Dock = DockStyle.Fill;
-            bolme.Panel1.Padding = new Padding(8);
-            bolme.Panel1.Controls.Add(lstNotlar);
+            bolme.Panel1.Controls.Add(sol);
             bolme.Panel2.Controls.Add(sag);
 
             lblDurum.Text = "Hazır";
             durumCubugu.Items.Add(lblDurum);
 
-            // Sıra önemli: önce alanı dolduracak bölme, sonra alttaki durum çubuğu eklenir
+            // Sıra önemli: önce alanı dolduracak bölme, sonra alttaki durum çubuğu, en son üstteki menü
             Controls.Add(bolme);
             Controls.Add(durumCubugu);
+            Controls.Add(menu);
         }
 
         private void Form1_Load(object? sender, EventArgs e)
         {
-            bolme.SplitterDistance = 300;      // form boyutu belli olduktan sonra ayarlanmalı
+            bolme.SplitterDistance = 360;      // form boyutu belli olduktan sonra ayarlanmalı
             Durum(depo.Yukle());               // açılışta notları otomatik yükle
             ListeyiYenile();
             FormuDoldur(null);
         }
 
-        // Listeyi depodaki notlarla yeniden doldurur (en son düzenlenen en üstte)
+        // Listeyi arama kutusuna göre filtrelenmiş notlarla yeniden doldurur
         private void ListeyiYenile()
         {
             listeGuncelleniyor = true;
             lstNotlar.BeginUpdate();
             lstNotlar.Items.Clear();
 
-            foreach (Not not in depo.Notlar.OrderByDescending(n => n.DuzenlemeTarihi))
+            foreach (Not not in depo.Ara(txtAra.Text))
                 lstNotlar.Items.Add(not);
 
-            if (seciliNot != null)
+            if (seciliNot != null && lstNotlar.Items.Contains(seciliNot))
                 lstNotlar.SelectedItem = seciliNot;
 
             lstNotlar.EndUpdate();
@@ -160,6 +205,16 @@ namespace NotepadApp
                 seciliNot = not;
                 FormuDoldur(not);
             }
+        }
+
+        private void TxtAra_TextChanged(object? sender, EventArgs e)
+        {
+            ListeyiYenile();
+
+            if (string.IsNullOrWhiteSpace(txtAra.Text))
+                Durum("Tüm notlar listeleniyor.");
+            else
+                Durum($"\"{txtAra.Text.Trim()}\" için {lstNotlar.Items.Count} not bulundu.");
         }
 
         private void BtnYeni_Click(object? sender, EventArgs e)
@@ -230,6 +285,52 @@ namespace NotepadApp
             FormuDoldur(null);
         }
 
+        // Seçili notu kullanıcının seçtiği konuma .txt olarak kaydeder
+        private void BtnDisaAktar_Click(object? sender, EventArgs e)
+        {
+            if (seciliNot == null)
+            {
+                MessageBox.Show("Dışa aktarmak için önce listeden bir not seçin.", "Not seçilmedi",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using SaveFileDialog pencere = new SaveFileDialog
+            {
+                Title = "Notu TXT olarak dışa aktar",
+                Filter = "Metin dosyası (*.txt)|*.txt",
+                FileName = GuvenliDosyaAdi(seciliNot.Baslik) + ".txt"
+            };
+
+            if (pencere.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                NotDeposu.TxtOlarakDisaAktar(seciliNot, pencere.FileName);
+                Durum($"Not dışa aktarıldı: {pencere.FileName}");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show($"Dosya yazılamadı:\n{ex.Message}", "Dışa aktarma hatası",
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Durum("Dışa aktarma başarısız!");
+            }
+        }
+
+        private void MiYenidenYukle_Click(object? sender, EventArgs e)
+        {
+            seciliNot = null;
+            Durum(depo.Yukle());
+            ListeyiYenile();
+            FormuDoldur(null);
+        }
+
+        private void MiDosyaYeri_Click(object? sender, EventArgs e)
+        {
+            MessageBox.Show($"Notlar şu dosyada saklanıyor:\n\n{depo.DosyaYolu}", "Kayıt dosyası",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         // Kaydetme sırasında hata olursa programı çökertmeden kullanıcıya bildirir
         private bool DiskeKaydet()
         {
@@ -245,6 +346,14 @@ namespace NotepadApp
                 Durum("Kayıt başarısız!");
                 return false;
             }
+        }
+
+        // Dosya adında kullanılamayan karakterleri (\ / : * ? " < > |) alt çizgiyle değiştirir
+        private static string GuvenliDosyaAdi(string ad)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars())
+                ad = ad.Replace(c, '_');
+            return ad;
         }
 
         private void Durum(string mesaj)
